@@ -27,8 +27,9 @@
 <body>
 <div class="wrap">
   <header>
-    <h1><span>●</span> 推しの日</h1>
-    <span class="role-tag hidden" id="roleTag"></span>
+    <!-- 左上：今どちらの画面か／右上：親か子かを選ぶ画面に戻るボタン -->
+    <h1><span>●</span> <b id="screenName">推しの日</b></h1>
+    <span class="role-tag hidden" id="roleTag">親↔︎子選択画面</span>
   </header>
 
   <!-- =====================================================
@@ -89,7 +90,7 @@
         <div class="stamps" id="pStamps">
           <button class="stamp" data-stamp="🏃" data-action="忙しい">🏃<small>忙しい</small></button>
           <button class="stamp" data-stamp="☕" data-action="ヒマ">☕<small>ヒマ</small></button>
-          <button class="stamp" data-stamp="😢" data-action="悲しい">😢<small>悲しい</small></button>
+          <button class="stamp" data-stamp="😢" data-action="寂しい">😢<small>寂しい</small></button>
         </div>
       </div>
       <!-- ボタンを押したあとに出る「届けました」 -->
@@ -136,7 +137,7 @@
       <label>推しのイメージカラー</label>
       <div class="swatches" id="sColors"></div>
       <label>この時刻までに反応がなければ警告</label>
-      <input type="time" id="sDeadline" value="12:00">
+      <div class="time-select"><select id="sHour"></select><span>:</span><select id="sMin"></select></div>
       <div class="mt"><button class="btn full" id="sSave">保存</button></div>
       <h2 class="mt-lg">家族コード（親の端末で入力）</h2>
       <div class="code" id="cCode"></div>
@@ -154,7 +155,9 @@
     <h2>推しの予定を登録</h2>
     <div class="row">
       <div><label>日付</label><input type="date" id="evDate"></div>
-      <div><label>時間（なくてもOK）</label><input type="time" id="evTime"></div>
+      <div><label>時間（なくてもOK）</label>
+        <div class="time-select"><select id="evHour"></select><span>:</span><select id="evMin"></select></div>
+      </div>
     </div>
     <label>カテゴリー</label>
     <select id="evKind">
@@ -229,6 +232,15 @@ function pastList(events) {
   return eventList(events).filter(e => e.when < TODAY).reverse();
 }
 
+// 時間の選択欄（時・分）の中身を作る。分は15分単位
+// withEmpty = true なら、時の先頭に「--」（時間なし）を入れる
+function fillTimeSelect(hourId, minId, withEmpty) {
+  let h = withEmpty ? `<option value="">--</option>` : "";
+  for (let i = 0; i < 24; i++) h += `<option>${pad(i)}</option>`;
+  $(hourId).html(h);
+  $(minId).html(["00", "15", "30", "45"].map(m => `<option>${m}</option>`).join(""));
+}
+
 // 予定のカテゴリーの横に出す補足（親が登録した予定に「・親が登録」）
 const evNote = e => (e.by === "parent" ? "・親が登録" : "");
 
@@ -299,11 +311,11 @@ $(function () {
     role = "parent"; family = c; save(); start();
   });
 
-  // 右上のタグを押すと、最初の画面に戻る
+  // 右上の「親↔︎子選択画面」：最初の画面に戻り、親か子か・家族コードを選び直す
   $("#roleTag").on("click", () => {
-    if (confirm("最初の画面に戻りますか？（データは消えません）")) {
-      localStorage.removeItem("oshiRole");
-      location.href = location.pathname;
+    if (confirm("親か子かを選ぶ画面に戻りますか？（データは消えません）")) {
+      localStorage.removeItem("oshiRole");   // 「親か子か」の記憶だけ消す（家族コードは残す）
+      location.href = location.pathname;     // URLの ?role=… を外して開き直す
     }
   });
 });
@@ -311,9 +323,11 @@ $(function () {
 // 親か子の画面を表示して、データベースとつなぐ
 function start() {
   $("#setup").addClass("hidden");
-  $("#roleTag").removeClass("hidden").text(role === "parent" ? "親の画面" : "見守り画面");
+  $("#screenName").text(role === "parent" ? "親の画面" : "見守り画面");   // 左上の表示
+  $("#roleTag").removeClass("hidden");    // 右上の切り替えボタン
 
   const base = `families/${family}`;   // この家族のデータの置き場所
+  fillTimeSelect("#sHour", "#sMin", false);   // 警告の時刻の選択欄（設定を読み込む前に作っておく）
 
   // 設定が変わるたびに、色と推しの名前を反映
   db.ref(`${base}/settings`).on("value", snap => {
@@ -338,6 +352,7 @@ function start() {
    ========================================================= */
 function eventForm(base) {
   $("#evDate").val(TODAY);   // 日付は今日を初期値に
+  fillTimeSelect("#evHour", "#evMin", true);   // 時間は「--」（なし）が初期値
 
   // 「登録する」：予定を追加（push は自動でIDを付けて追加する命令）
   $("#evAdd").on("click", () => {
@@ -347,13 +362,15 @@ function eventForm(base) {
 
     db.ref(`${base}/events`).push({
       date,
-      time: $("#evTime").val() || "",
+      time: $("#evHour").val() ? `${$("#evHour").val()}:${$("#evMin").val()}` : "",   // 時が「--」なら時間なし
       title,
       kind: $("#evKind").val(),
       by: role   // 誰が登録したか（"parent" か "child"）
     });
     // 入力欄を空に戻す
-    $("#evTitle, #evTime").val("");
+    $("#evTitle").val("");
+    $("#evHour").val("");
+    $("#evMin").val("00");
     alert("登録しました");
   });
 }
@@ -387,7 +404,7 @@ function parentView(base) {
       `<div><b>${e.time ? esc(e.time) : "今日"}</b>${esc(e.title)}<small>${esc(e.kind)}</small></div>`
     ).join(""));
 
-    // 予定あり → 見た！最高！イマイチ ／ 予定なし → 忙しい ヒマ 悲しい
+    // 予定あり → 見た！最高！イマイチ ／ 予定なし → 忙しい ヒマ 寂しい
     // （押したあとも表示したままにするので、子があとから予定を追加しても切り替わる）
     $("#pEventBlock").toggleClass("hidden", !hasEvent);
     $("#pNormalBlock").toggleClass("hidden", hasEvent);
@@ -475,7 +492,7 @@ function childView(base) {
   // 「今日の様子」と「この7日間」を描き直す
   const renderStatus = () => {
     const today = checkins[TODAY];
-    const deadline = settings.deadline || "12:00";
+    const deadline = settings.deadline || "23:00";
     const now = new Date();
     const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const $s = $("#cStatus").removeClass("ok wait alert");
@@ -536,7 +553,7 @@ function childView(base) {
     db.ref(`${base}/settings`).set({
       oshiName: $("#sOshi").val().trim(),
       color: $(".sw.sel").data("c") || COLORS[0],
-      deadline: $("#sDeadline").val() || "12:00"
+      deadline: `${$("#sHour").val()}:${$("#sMin").val()}`
     });
     alert("保存しました");
   });
@@ -545,7 +562,9 @@ function childView(base) {
 // 保存されている設定を、子の画面の入力欄に入れる
 function fillSettings() {
   if (!$("#sOshi").is(":focus")) $("#sOshi").val(settings.oshiName || "");   // 入力中は上書きしない
-  $("#sDeadline").val(settings.deadline || "12:00");
+  const [h, m] = (settings.deadline || "23:00").split(":");
+  $("#sHour").val(h);
+  $("#sMin").val(m);
   $(".sw").removeClass("sel");
   $(`.sw[data-c="${settings.color || COLORS[0]}"]`).addClass("sel");
 }

@@ -70,7 +70,7 @@ header h1 span {
   color: var(--oshi);   /* タイトル前の●を推しカラーに */
 }
 
-/* 右上の「親の画面／見守り画面」タグ（押すと最初の画面に戻る） */
+/* 右上の「親↔︎子選択画面」ボタン（押すと親か子かを選ぶ画面に戻る） */
 .role-tag {
   font-size: 12px;
   color: var(--sub);
@@ -152,6 +152,16 @@ label {
   text-transform: uppercase;
   letter-spacing: .2em;
   text-align: center;
+}
+
+/* 時間の選択欄（時 : 分 を横に並べる） */
+.time-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.time-select select {
+  flex: 1;
 }
 
 /* 横に並べる（日付と時間など） */
@@ -239,7 +249,7 @@ label {
   margin-left: 6px;
 }
 
-/* 絵文字ボタン（見た！／最高！／イマイチ、忙しい／ヒマ／悲しい） */
+/* 絵文字ボタン（見た！／最高！／イマイチ、忙しい／ヒマ／寂しい） */
 .stamps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);   /* 3つ横並び */
@@ -272,7 +282,7 @@ label {
   color: #fff;
 }
 
-/* 押したあとの「○○を届けました。また明日！」 */
+/* 押したあとの「○○を届けました。押し直しもできます」 */
 .done {
   font-size: 20px;
   font-weight: 900;
