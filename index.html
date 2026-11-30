@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<!--
+  推しの日 ― 見守りカレンダー
+  親が推しの予定の日にボタンを押すと、それが子への「元気だよ」の合図になるアプリです。
+
+  ファイル構成
+    index.html … 画面の部品（この下）と動き（いちばん下のスクリプト）
+    style.css  … 見た目（色・大きさ・配置）
+
+  画面は3つあり、JavaScriptで1つだけ表示します
+    #setup      … はじめての設定（親か子かを選び、家族コードでつなぐ）
+    #parentView … 親の画面
+    #childView  … 子（見守る側）の画面
+-->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>推しの日 ― 見守りカレンダー</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<!-- 読み込むもの：フォント／jQuery／Firebase（データの保存）／見た目（style.css） -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>●</span> 推しの日</h1>
+    <span class="role-tag hidden" id="roleTag"></span>
+  </header>
+
+  <!-- =====================================================
+       はじめての設定
+       子：新しい家族コードを作る or 既存のコードを入力
+       親：子の画面に出ている家族コードを入力
+       ===================================================== -->
+  <section id="setup" class="hidden">
+    <div class="card">
+      <h2>どちらで使いますか？</h2>
+      <div class="row">
+        <button class="btn" id="startChild">見守る側（子）</button>
+        <button class="btn ghost" id="startParent">推し活する側（親）</button>
+      </div>
+    </div>
+    <!-- 「見守る側（子）」を押すと出る -->
+    <div class="card hidden" id="childBox">
+      <h2>はじめて使う場合</h2>
+      <button class="btn full" id="newCodeBtn">新しい家族コードを作る</button>
+      <h2 class="mt-lg">すでに家族コードがある場合</h2>
+      <p class="empty">きょうだいで一緒に見守る、スマホを替えた、などのときはこちら。</p>
+      <input id="childCode" maxlength="6" placeholder="例：AB12CD" class="code-input">
+      <div class="mt"><button class="btn ghost full" id="childJoinBtn">このコードで見守る</button></div>
+    </div>
+    <!-- 「推し活する側（親）」を押すと出る -->
+    <div class="card hidden" id="joinBox">
+      <h2>家族コードを入力</h2>
+      <p class="empty">見守る側の画面に表示されている6文字のコードを入れてください。</p>
+      <input id="joinCode" maxlength="6" placeholder="例：AB12CD" class="code-input">
+      <div class="mt"><button class="btn full" id="joinBtn">はじめる</button></div>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       親の画面
+       今日の予定があれば pEventBlock、なければ pNormalBlock を表示。
+       ボタンを押したあともボタンは残り、押したものに色が付く（押し直しもできる）。
+       子があとから予定を追加・削除しても、すぐに画面が切り替わる。
+       data-action（言葉）と data-stamp（絵文字）がそのまま子の画面に届く。
+       ===================================================== -->
+  <section id="parentView" class="hidden">
+    <div class="card hero">
+      <div class="date" id="pDate"></div>
+      <!-- 推しの予定がある日 -->
+      <div id="pEventBlock" class="hidden">
+        <div class="big">今日は<em class="oshiName"></em>の日！</div>
+        <div id="pTodayEvents" class="today-events"></div>
+        <div class="stamps" id="pEventStamps">
+          <button class="stamp" data-stamp="👀" data-action="見た！">👀<small>見た！</small></button>
+          <button class="stamp" data-stamp="🤩" data-action="最高！">🤩<small>最高！</small></button>
+          <button class="stamp" data-stamp="😐" data-action="イマイチ">😐<small>イマイチ</small></button>
+        </div>
+      </div>
+      <!-- 予定がない日 -->
+      <div id="pNormalBlock" class="hidden">
+        <div class="big">今日は何もないよ</div>
+        <div class="kind">今日のあなたは？</div>
+        <div class="stamps" id="pStamps">
+          <button class="stamp" data-stamp="🏃" data-action="忙しい">🏃<small>忙しい</small></button>
+          <button class="stamp" data-stamp="☕" data-action="ヒマ">☕<small>ヒマ</small></button>
+          <button class="stamp" data-stamp="😢" data-action="悲しい">😢<small>悲しい</small></button>
+        </div>
+      </div>
+      <!-- ボタンを押したあとに出る「届けました」 -->
+      <div class="done hidden" id="pDone"></div>
+    </div>
+    <div class="card">
+      <h2>これからの推しの予定</h2>
+      <ul class="events" id="pUpcoming"></ul>
+    </div>
+    <!-- 過去の予定と、その日に押したボタン（新しい順に10件） -->
+    <div class="card">
+      <h2>これまでの推しの予定</h2>
+      <ul class="events" id="pPast"></ul>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       子（見守る側）の画面
+       上から：今日の様子／この7日間／予定の登録（共通フォーム）／登録済みの予定／設定
+       ===================================================== -->
+  <section id="childView" class="hidden">
+    <!-- 緑＝反応あり、グレー＝まだ（締め切り前）、赤＝締め切りを過ぎても反応なし -->
+    <div class="card">
+      <h2>今日の様子</h2>
+      <div class="status" id="cStatus">
+        <div class="dot" id="cDot"></div>
+        <div><div class="t1" id="cT1"></div><div class="t2" id="cT2"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>この7日間</h2>
+      <div class="week" id="cWeek"></div>
+    </div>
+    <!-- 登録した予定の一覧（×で削除） -->
+    <div class="card">
+      <h2>登録済みの予定</h2>
+      <ul class="events" id="cEvents"></ul>
+    </div>
+    <!-- 推しの名前・色・警告の時刻は、親の画面にも反映される -->
+    <div class="card">
+      <h2>設定</h2>
+      <label>親の推しの名前</label>
+      <input id="sOshi" placeholder="例：○○さん">
+      <label>推しのイメージカラー</label>
+      <div class="swatches" id="sColors"></div>
+      <label>この時刻までに反応がなければ警告</label>
+      <input type="time" id="sDeadline" value="12:00">
+      <div class="mt"><button class="btn full" id="sSave">保存</button></div>
+      <h2 class="mt-lg">家族コード（親の端末で入力）</h2>
+      <div class="code" id="cCode"></div>
+      <div class="mt"><button class="btn ghost full" id="copyParentUrl">親に送るURLをコピー</button></div>
+      <p class="empty mt-sm">このURLを親に送ると、コードを入力しなくても親の画面が開きます。</p>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       推しの予定を登録（親と子で共通のフォーム）
+       この1つのカードを、start() の中で親か子の画面の中に移動して使う。
+       ここで登録した予定は、親の画面と子の画面の両方に出る。
+       ===================================================== -->
+  <div class="card hidden" id="eventCard">
+    <h2>推しの予定を登録</h2>
+    <div class="row">
+      <div><label>日付</label><input type="date" id="evDate"></div>
+      <div><label>時間（なくてもOK）</label><input type="time" id="evTime"></div>
+    </div>
+    <label>カテゴリー</label>
+    <select id="evKind">
+      <option>テレビ</option><option>YouTube</option><option>Live</option><option>発売日</option><option>その他</option>
+    </select>
+    <label>内容</label>
+    <input id="evTitle" placeholder="例：○○さんの紅白出演">
+    <div class="mt"><button class="btn full" id="evAdd">登録する</button></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. Firebaseの設定
+   Firebaseコンソール →「プロジェクトの設定」→「マイアプリ」に表示される値
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyD9KxTUmOnV2Apt5Rizq0wX-pJ_Out0i68",
+  authDomain: "oshikatsu-mimamori.firebaseapp.com",
+  databaseURL: "https://oshikatsu-mimamori-default-rtdb.firebaseio.com/",
+  projectId: "oshikatsu-mimamori",
+  storageBucket: "oshikatsu-mimamori.firebasestorage.app",
+  messagingSenderId: "515453065855",
+  appId: "1:515453065855:web:0337290284ccc8eac77d4a"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/*
+  データベースの中身はこんな形で保存されます（家族コードごとに分かれる）
+
+  families
+   └ AB12CD（家族コード）
+      ├ settings … 推しの名前・イメージカラー・警告の時刻
+      ├ events   … 推しの予定（日付・時間・カテゴリー・内容・登録した人）
+      └ checkins … 親が押したボタン（日付ごとに1件：時刻・言葉・絵文字）
+*/
+
+
+/* =========================================================
+   2. 共通で使う道具
+   ========================================================= */
+const WD = ["日", "月", "火", "水", "木", "金", "土"];   // 曜日
+const COLORS = ["#e4407a", "#e8572c", "#e0a210", "#2e9e6a", "#1f8fc4", "#4b5fd1", "#8a4fd6", "#3a3a3a"]; // 推しカラーの候補
+
+// 1桁の数字を2桁にする（5 → "05"）
+const pad = n => String(n).padStart(2, "0");
+
+// 日付を "2026-11-30" の形にする（データベースの日付の書き方）
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const TODAY = ymd(new Date());
+
+// "2026-11-30" を "11/30（月）" の形にする（画面に出す書き方）
+const jpDate = s => {
+  const d = new Date(s + "T00:00");
+  return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`;
+};
+
+// 入力された文字をそのまま画面に出しても安全なようにする（< などの記号対策）
+const esc = s => $("<div>").text(s ?? "").html();
+
+// データベースの予定を、日付・時間の早い順に並んだリストにする
+// （when = 予定の日付。画面に出すときに使う）
+function eventList(events) {
+  return Object.entries(events || {})
+    .map(([id, ev]) => ({ id, ...ev, when: ev.date }))
+    .sort((a, b) => (a.when + (a.time || "99:99")).localeCompare(b.when + (b.time || "99:99")));
+}
+
+// 過去の予定（今日より前）を、新しい順に並んだリストにする
+function pastList(events) {
+  return eventList(events).filter(e => e.when < TODAY).reverse();
+}
+
+// 予定のカテゴリーの横に出す補足（親が登録した予定に「・親が登録」）
+const evNote = e => (e.by === "parent" ? "・親が登録" : "");
+
+// 予定の日時を "12/5（土） 19:00" の形にする（時間がなければ日付だけ）
+const when = e => jpDate(e.when) + (e.time ? ` ${e.time}` : "");
+
+// 推しのイメージカラーを画面全体に反映する（style.css の --oshi を書き換える）
+let settings = {};
+function applyTheme(s) {
+  const c = s.color || COLORS[0];
+  document.documentElement.style.setProperty("--oshi", c);
+  document.documentElement.style.setProperty("--oshi-soft", c + "22");  // 22 = 薄い透明度
+  $(".oshiName").text(s.oshiName || "推し");
+}
+
+
+/* =========================================================
+   3. 起動：親か子か、どの家族コードかを決める
+   一度選ぶとスマホに記憶されるので、次からはすぐ自分の画面が開きます
+   ========================================================= */
+let role = localStorage.getItem("oshiRole");      // "parent" か "child"
+let family = localStorage.getItem("oshiFamily");  // 家族コード（6文字）
+
+// 「親に送るURL」（?role=parent&code=XXXXXX）で開いたときは、その内容を使う
+const q = new URLSearchParams(location.search);
+if (q.get("role") && q.get("code")) {
+  role = q.get("role");
+  family = q.get("code").toUpperCase();
+  save();
+}
+
+function save() {
+  localStorage.setItem("oshiRole", role);
+  localStorage.setItem("oshiFamily", family);
+}
+
+$(function () {
+  // すでに設定済みなら自分の画面へ、まだなら「はじめての設定」を表示
+  if (role && family) start();
+  else $("#setup").removeClass("hidden");
+
+  // 前に使っていたコードがあれば、入力欄に入れておく
+  $("#childCode, #joinCode").val(family || "");
+
+  // 「見守る側（子）」「推し活する側（親）」を押したとき
+  $("#startChild").on("click", () => { $("#joinBox").addClass("hidden"); $("#childBox").removeClass("hidden"); });
+  $("#startParent").on("click", () => { $("#childBox").addClass("hidden"); $("#joinBox").removeClass("hidden"); });
+
+  // 子：新しい家族コードを作る（ランダムな6文字）
+  $("#newCodeBtn").on("click", () => {
+    if (family && !confirm(`前に使っていたコード ${family} とは別の、新しいコードを作りますか？`)) return;
+    role = "child";
+    family = Math.random().toString(36).slice(2, 8).toUpperCase();
+    save(); start();
+  });
+
+  // 子：すでにあるコードで見守る
+  $("#childJoinBtn").on("click", () => {
+    const c = $("#childCode").val().trim().toUpperCase();
+    if (c.length !== 6) return alert("6文字のコードを入れてください");
+    role = "child"; family = c; save(); start();
+  });
+
+  // 親：子から聞いたコードを入れて始める
+  $("#joinBtn").on("click", () => {
+    const c = $("#joinCode").val().trim().toUpperCase();
+    if (c.length !== 6) return alert("6文字のコードを入れてください");
+    role = "parent"; family = c; save(); start();
+  });
+
+  // 右上のタグを押すと、最初の画面に戻る
+  $("#roleTag").on("click", () => {
+    if (confirm("最初の画面に戻りますか？（データは消えません）")) {
+      localStorage.removeItem("oshiRole");
+      location.href = location.pathname;
+    }
+  });
+});
+
+// 親か子の画面を表示して、データベースとつなぐ
+function start() {
+  $("#setup").addClass("hidden");
+  $("#roleTag").removeClass("hidden").text(role === "parent" ? "親の画面" : "見守り画面");
+
+  const base = `families/${family}`;   // この家族のデータの置き場所
+
+  // 設定が変わるたびに、色と推しの名前を反映
+  db.ref(`${base}/settings`).on("value", snap => {
+    settings = snap.val() || {};
+    applyTheme(settings);
+    if (role === "child") fillSettings();
+  });
+
+  // 予定の登録フォームを、親なら「これからの予定」の上、子なら「登録済みの予定」の上に置く
+  if (role === "parent") $("#eventCard").insertBefore($("#pUpcoming").closest(".card"));
+  else $("#eventCard").insertBefore($("#cEvents").closest(".card"));
+  $("#eventCard").removeClass("hidden");
+  eventForm(base);
+
+  if (role === "parent") parentView(base);
+  else childView(base);
+}
+
+
+/* =========================================================
+   予定の登録（親と子で共通）
+   ========================================================= */
+function eventForm(base) {
+  $("#evDate").val(TODAY);   // 日付は今日を初期値に
+
+  // 「登録する」：予定を追加（push は自動でIDを付けて追加する命令）
+  $("#evAdd").on("click", () => {
+    const date = $("#evDate").val();
+    const title = $("#evTitle").val().trim();
+    if (!date || !title) return alert("日付と内容を入れてください");
+
+    db.ref(`${base}/events`).push({
+      date,
+      time: $("#evTime").val() || "",
+      title,
+      kind: $("#evKind").val(),
+      by: role   // 誰が登録したか（"parent" か "child"）
+    });
+    // 入力欄を空に戻す
+    $("#evTitle, #evTime").val("");
+    alert("登録しました");
+  });
+}
+
+/*
+  ★ db.ref(場所).on("value", ...) について
+  データベースのその場所が変わるたびに、自動でこの中の処理が動きます。
+  だから親がボタンを押すと、子の画面が再読み込みなしで切り替わります。
+*/
+
+
+/* =========================================================
+   4. 親の画面
+   ========================================================= */
+function parentView(base) {
+  $("#parentView").removeClass("hidden");
+  $("#pDate").text(jpDate(TODAY));
+
+  let events = {};     // 推しの予定
+  let checkins = {};   // 押したボタンの記録（日付ごと）
+
+  // 画面を描き直す
+  const render = () => {
+    const checkin = checkins[TODAY];   // 今日押したボタン（まだならundefined）
+    const list = eventList(events);
+    const todays = list.filter(e => e.when === TODAY);   // 今日の予定だけ
+    const hasEvent = todays.length > 0;
+
+    // 今日の予定を並べる
+    $("#pTodayEvents").html(todays.map(e =>
+      `<div><b>${e.time ? esc(e.time) : "今日"}</b>${esc(e.title)}<small>${esc(e.kind)}</small></div>`
+    ).join(""));
+
+    // 予定あり → 見た！最高！イマイチ ／ 予定なし → 忙しい ヒマ 悲しい
+    // （押したあとも表示したままにするので、子があとから予定を追加しても切り替わる）
+    $("#pEventBlock").toggleClass("hidden", !hasEvent);
+    $("#pNormalBlock").toggleClass("hidden", hasEvent);
+
+    // 押したボタンに色を付ける（data-action が今日の記録と同じボタン）
+    $(".stamp").each(function () {
+      $(this).toggleClass("sel", !!checkin && $(this).data("action") === checkin.action);
+    });
+
+    // 押した後は「○○を届けました」を表示
+    if (checkin) {
+      const t = new Date(checkin.time);
+      $("#pDone").removeClass("hidden").html(
+        `${esc(checkin.stamp)} ${esc(checkin.action)}<small>${t.getHours()}:${pad(t.getMinutes())} に届けました。押し直しもできます</small>`);
+    } else {
+      $("#pDone").addClass("hidden");
+    }
+
+    // これからの予定（明日以降の5件）。親が登録した予定だけ × で消せる
+    const up = list.filter(e => e.when > TODAY).slice(0, 5);
+    $("#pUpcoming").html(up.length
+      ? up.map(e => `<li><span class="ev-date">${when(e)}</span><span class="ev-title">${esc(e.title)}<small>${esc(e.kind)}${evNote(e)}</small></span>${e.by === "parent" ? `<button class="del" data-id="${e.id}">×</button>` : ""}</li>`).join("")
+      : `<li class="empty">まだ予定はありません</li>`);
+
+    // これまでの予定（新しい順に10件）と、その日に押したボタン
+    const past = pastList(events).slice(0, 10);
+    $("#pPast").html(past.length
+      ? past.map(e => {
+          const c = checkins[e.when];   // その日の記録
+          const react = c ? `${esc(c.stamp)} ${esc(c.action)}` : "―";
+          return `<li><span class="ev-date">${when(e)}</span><span class="ev-title">${esc(e.title)}<small>${esc(e.kind)}</small></span><span class="react">${react}</span></li>`;
+        }).join("")
+      : `<li class="empty">まだありません</li>`);
+  };
+
+  // 予定の × を押したら削除
+  $("#pUpcoming").on("click", ".del", function () {
+    if (confirm("この予定を削除しますか？")) db.ref(`${base}/events/${$(this).data("id")}`).remove();
+  });
+
+  // 予定・押したボタンの記録が変わったら描き直す
+  db.ref(`${base}/events`).on("value", snap => { events = snap.val(); render(); });
+  db.ref(`${base}/checkins`).on("value", snap => { checkins = snap.val() || {}; render(); });
+
+  // ボタンを押したら、今日の日付で保存（＝子への「元気だよ」の合図）
+  // 1日1件なので、押し直すと新しい内容で上書きされる
+  $("#pEventStamps, #pStamps").on("click", ".stamp", function () {
+    db.ref(`${base}/checkins/${TODAY}`).set({
+      time: Date.now(),
+      action: $(this).data("action"),   // 「見た！」などの言葉
+      stamp: $(this).data("stamp")      // 👀 などの絵文字
+    });
+  });
+}
+
+
+/* =========================================================
+   5. 子（見守る側）の画面
+   ========================================================= */
+function childView(base) {
+  $("#childView").removeClass("hidden");
+  $("#cCode").text(family);
+
+  let checkins = {};   // 親が押したボタンの記録（日付ごと）
+
+  // 「親に送るURLをコピー」
+  $("#copyParentUrl").on("click", async () => {
+    const url = `${location.origin}${location.pathname}?role=parent&code=${family}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      alert("コピーしました。LINEなどで親に送ってください");
+    } catch {
+      prompt("このURLをコピーして親に送ってください", url);   // コピーできない端末用
+    }
+  });
+
+  // 推しカラーの丸を並べる。押すとその場で色が変わる（保存は「保存」ボタン）
+  $("#sColors").html(COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join(""));
+  $("#sColors").on("click", ".sw", function () {
+    $(".sw").removeClass("sel");
+    $(this).addClass("sel");
+    applyTheme({ ...settings, color: $(this).data("c") });
+  });
+
+  // 「今日の様子」と「この7日間」を描き直す
+  const renderStatus = () => {
+    const today = checkins[TODAY];
+    const deadline = settings.deadline || "12:00";
+    const now = new Date();
+    const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const $s = $("#cStatus").removeClass("ok wait alert");
+
+    if (today) {
+      // 今日の反応あり → 緑
+      const t = new Date(today.time);
+      $s.addClass("ok");
+      $("#cDot").text(today.stamp || "✓");
+      $("#cT1").text("元気そうです");
+      $("#cT2").text(`${t.getHours()}:${pad(t.getMinutes())}「${today.action}」`);
+    } else if (nowHM >= deadline) {
+      // 締め切りを過ぎても反応なし → 赤
+      $s.addClass("alert");
+      $("#cDot").text("!");
+      $("#cT1").text("まだ反応がありません");
+      $("#cT2").text(`${deadline} を過ぎました。連絡してみましょう`);
+    } else {
+      // 締め切り前でまだ → グレー
+      $s.addClass("wait");
+      $("#cDot").text("…");
+      $("#cT1").text("まだです");
+      $("#cT2").text(`${deadline} までに反応がなければ警告します`);
+    }
+
+    // この7日間（6日前 → 今日）
+    let html = "";
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const c = checkins[ymd(d)];
+      html += `<div>${i === 0 ? "今日" : WD[d.getDay()]}<div class="cell ${c ? "on" : ""}">${c ? c.stamp : ""}</div></div>`;
+    }
+    $("#cWeek").html(html);
+  };
+
+  // 親がボタンを押したら / 設定が変わったら描き直す
+  db.ref(`${base}/checkins`).on("value", snap => { checkins = snap.val() || {}; renderStatus(); });
+  db.ref(`${base}/settings`).on("value", () => renderStatus());
+  // 1分ごとに描き直す（締め切り時刻を過ぎたら自動で赤に変わる）
+  setInterval(renderStatus, 60 * 1000);
+
+  // 登録済みの予定を並べる
+  db.ref(`${base}/events`).on("value", snap => {
+    const list = eventList(snap.val());
+    $("#cEvents").html(list.length
+      ? list.map(e => `<li><span class="ev-date">${when(e)}</span><span class="ev-title">${esc(e.title)}<small>${esc(e.kind)}${evNote(e)}</small></span><button class="del" data-id="${e.id}">×</button></li>`).join("")
+      : `<li class="empty">まだ予定はありません</li>`);
+  });
+
+  // 予定の × を押したら削除
+  $("#cEvents").on("click", ".del", function () {
+    if (confirm("この予定を削除しますか？")) db.ref(`${base}/events/${$(this).data("id")}`).remove();
+  });
+
+  // 「保存」：推しの名前・色・警告の時刻を保存（親の画面にも反映される）
+  $("#sSave").on("click", () => {
+    db.ref(`${base}/settings`).set({
+      oshiName: $("#sOshi").val().trim(),
+      color: $(".sw.sel").data("c") || COLORS[0],
+      deadline: $("#sDeadline").val() || "12:00"
+    });
+    alert("保存しました");
+  });
+}
+
+// 保存されている設定を、子の画面の入力欄に入れる
+function fillSettings() {
+  if (!$("#sOshi").is(":focus")) $("#sOshi").val(settings.oshiName || "");   // 入力中は上書きしない
+  $("#sDeadline").val(settings.deadline || "12:00");
+  $(".sw").removeClass("sel");
+  $(`.sw[data-c="${settings.color || COLORS[0]}"]`).addClass("sel");
+}
+</script>
+</body>
+</html>

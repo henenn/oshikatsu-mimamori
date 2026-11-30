@@ -1,0 +1,416 @@
+@charset "UTF-8";
+/* =========================================================
+   推しの日 ― 見守りカレンダー  スタイルシート
+
+   目次
+     1. 色の設定（ここを変えると全体の色が変わる）
+     2. 全体の土台（文字・背景・余白）
+     3. 共通パーツ（カード・ボタン・入力欄）
+     4. 余白・幅の調整用クラス
+     5. 親の画面
+     6. 子（見守る側）の画面
+   ========================================================= */
+
+
+/* ---------------------------------------------------------
+   1. 色の設定
+   var(--名前) の形で、ファイル全体からこの色を呼び出しています。
+   --oshi と --oshi-soft は、子の画面で選んだ「推しのイメージカラー」に
+   JavaScript が自動で書き換えます。
+   --------------------------------------------------------- */
+:root {
+  --oshi: #e4407a;       /* 推しのイメージカラー（ボタン・強調文字） */
+  --oshi-soft: #fde6ee;  /* 推しカラーを薄くした色（親の画面の背景など） */
+  --ink: #2b2530;        /* 基本の文字色 */
+  --sub: #7a7080;        /* 補足の文字色（グレー） */
+  --bg: #fbf8f4;         /* ページの背景色 */
+  --card: #ffffff;       /* カードの背景色 */
+  --line: #ece6e0;       /* 枠線の色 */
+  --ok: #2e9e6a;         /* 「元気そうです」の緑 */
+  --warn: #d9432f;       /* 「まだ反応がありません」の赤 */
+}
+
+
+/* ---------------------------------------------------------
+   2. 全体の土台
+   --------------------------------------------------------- */
+* {
+  box-sizing: border-box;   /* 幅の計算に枠線・余白を含める（崩れにくくなる） */
+}
+
+body {
+  margin: 0;
+  font-family: "Zen Maru Gothic", sans-serif;  /* 丸みのあるやさしいフォント */
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+/* 画面の中身を真ん中に寄せ、スマホ幅に収める */
+.wrap {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 20px 16px 60px;
+}
+
+/* 上部のタイトル行 */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+header h1 {
+  font-size: 18px;
+  margin: 0;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+header h1 span {
+  color: var(--oshi);   /* タイトル前の●を推しカラーに */
+}
+
+/* 右上の「親の画面／見守り画面」タグ（押すと最初の画面に戻る） */
+.role-tag {
+  font-size: 12px;
+  color: var(--sub);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+/* 非表示にしたい要素に付けるクラス（JavaScriptで付け外しする） */
+.hidden {
+  display: none !important;
+}
+
+
+/* ---------------------------------------------------------
+   3. 共通パーツ
+   --------------------------------------------------------- */
+
+/* 白い角丸の箱 */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.card h2 {
+  font-size: 15px;
+  margin: 0 0 12px;
+  color: var(--sub);
+  font-weight: 700;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* 推しカラーの塗りボタン */
+.btn {
+  border: none;
+  border-radius: 14px;
+  padding: 12px 18px;
+  font-size: 16px;
+  font-weight: 700;
+  background: var(--oshi);
+  color: #fff;
+}
+/* 白い枠線ボタン（控えめな操作用） */
+.btn.ghost {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+/* 入力欄・選択欄
+   ※ font-size を16px未満にすると、iPhoneで入力時に画面が拡大されてしまう */
+input,
+select {
+  font-family: inherit;
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: 100%;
+  background: #fff;
+}
+label {
+  display: block;
+  font-size: 13px;
+  color: var(--sub);
+  margin: 10px 0 4px;
+}
+
+/* 家族コードの入力欄（文字を大きく、間隔を空けて中央に） */
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: .2em;
+  text-align: center;
+}
+
+/* 横に並べる（日付と時間など） */
+.row {
+  display: flex;
+  gap: 8px;
+}
+.row > * {
+  flex: 1;
+}
+
+/* 補足の説明文・「まだ予定はありません」など */
+.empty {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+
+/* ---------------------------------------------------------
+   4. 余白・幅の調整用クラス
+   --------------------------------------------------------- */
+.full  { width: 100%; }        /* 横いっぱいに広げる */
+.mt-sm { margin-top: 8px; }    /* 上に小さめの余白 */
+.mt    { margin-top: 12px; }   /* 上にふつうの余白 */
+.mt-lg { margin-top: 20px; }   /* 上に大きめの余白（見出しの区切り） */
+
+
+/* ---------------------------------------------------------
+   5. 親の画面
+   年配の方でも押しやすいよう、文字とボタンを大きめにしています。
+   --------------------------------------------------------- */
+
+/* 今日の日付と、押すボタンが入った大きな箱 */
+.hero {
+  background: var(--oshi-soft);
+  border: none;
+  text-align: center;
+  padding: 28px 20px;
+}
+.hero .date {
+  font-size: 15px;
+  color: var(--sub);
+}
+/* 「今日は何もないよ」「今日は○○の日！」の大きな文字 */
+.hero .big {
+  font-size: 28px;
+  font-weight: 900;
+  margin: 8px 0 4px;
+  line-height: 1.35;
+}
+.hero .big em {
+  font-style: normal;
+  color: var(--oshi);   /* 推しの名前だけ推しカラーに */
+}
+/* 「今日のあなたは？」の小さな吹き出し */
+.hero .kind {
+  display: inline-block;
+  font-size: 14px;
+  background: #fff;
+  border-radius: 999px;
+  padding: 2px 12px;
+  margin-bottom: 16px;
+}
+
+/* 今日の予定リスト（時間・内容・カテゴリー） */
+.today-events {
+  background: #fff;
+  border-radius: 16px;
+  padding: 10px 14px;
+  margin: 10px 0 16px;
+  text-align: left;
+}
+.today-events div {
+  font-size: 18px;
+  font-weight: 700;
+  padding: 4px 0;
+}
+.today-events b {
+  color: var(--oshi);   /* 時間 */
+  margin-right: 6px;
+}
+.today-events small {
+  font-size: 12px;
+  color: var(--sub);    /* カテゴリー */
+  margin-left: 6px;
+}
+
+/* 絵文字ボタン（見た！／最高！／イマイチ、忙しい／ヒマ／悲しい） */
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);   /* 3つ横並び */
+  gap: 10px;
+}
+.stamp {
+  border: 2px solid var(--line);
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px 4px;
+  font-size: 40px;      /* 絵文字の大きさ */
+  line-height: 1.1;
+}
+.stamp small {
+  display: block;
+  font-size: 15px;      /* 絵文字の下の言葉 */
+  font-weight: 900;
+  color: var(--ink);
+  margin-top: 6px;
+}
+.stamp:active {
+  transform: scale(.96);   /* 押したときに少し縮む */
+}
+/* 今日押したボタン（推しカラーで塗る） */
+.stamp.sel {
+  background: var(--oshi);
+  border-color: var(--oshi);
+}
+.stamp.sel small {
+  color: #fff;
+}
+
+/* 押したあとの「○○を届けました。また明日！」 */
+.done {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ok);
+  margin-top: 14px;
+}
+.done small {
+  display: block;
+  font-size: 14px;
+  color: var(--sub);
+  font-weight: 500;
+}
+
+
+/* ---------------------------------------------------------
+   6. 子（見守る側）の画面
+   --------------------------------------------------------- */
+
+/* 今日の様子（丸いアイコン＋文字） */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.status .dot {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+.status .t1 { font-size: 20px; font-weight: 900; }   /* 大きい文字 */
+.status .t2 { font-size: 13px; color: var(--sub); }  /* 小さい補足 */
+
+/* 状態ごとの色分け：ok=反応あり／wait=締め切り前／alert=締め切りを過ぎた */
+.status.ok    .dot { background: #e3f5ec; }
+.status.wait  .dot { background: #f3efe9; }
+.status.alert .dot { background: #fde4e0; }
+.status.ok    .t1  { color: var(--ok); }
+.status.alert .t1  { color: var(--warn); }
+
+/* この7日間（曜日＋絵文字のマス） */
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+.week div {
+  font-size: 11px;
+  color: var(--sub);
+}
+.week .cell {
+  height: 40px;
+  border-radius: 12px;
+  background: #f3efe9;      /* 反応がなかった日 */
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  margin-top: 4px;
+}
+.week .cell.on {
+  background: var(--oshi-soft);   /* 反応があった日 */
+}
+
+/* 予定の一覧（親の画面の「これからの予定」でも使用） */
+ul.events {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+ul.events li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+}
+ul.events li:last-child {
+  border-bottom: none;
+}
+.ev-date {
+  font-weight: 900;
+  min-width: 64px;
+  color: var(--oshi);
+}
+.ev-title {
+  flex: 1;
+}
+.ev-title small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+/* 過去の予定の右側に出す「その日に押したボタン」（親の画面） */
+.react {
+  font-size: 13px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+/* 予定の削除ボタン（×） */
+.del {
+  border: none;
+  background: none;
+  color: var(--sub);
+  font-size: 18px;
+}
+
+/* 推しのイメージカラーを選ぶ丸 */
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.sw {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.sw.sel {
+  box-shadow: 0 0 0 2px var(--ink);   /* 選ばれている色に黒い輪 */
+}
+
+/* 家族コードの表示 */
+.code {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: .2em;
+  text-align: center;
+  color: var(--oshi);
+  background: var(--oshi-soft);
+  border-radius: 14px;
+  padding: 10px;
+}
+
