@@ -2,9 +2,7 @@
 <html lang="ja">
 <head>
 <!--
-  推しの日 ― 見守りカレンダー
-  親が推しの予定の日にボタンを押すと、それが子への「元気だよ」の合図になるアプリです。
-
+  
   ファイル構成
     index.html … 画面の部品（この下）と動き（いちばん下のスクリプト）
     style.css  … 見た目（色・大きさ・配置）
@@ -16,7 +14,7 @@
 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>推しの日 ― 見守りカレンダー</title>
+<title>推し活 x 見守りアプリ</title>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -28,7 +26,7 @@
 <div class="wrap">
   <header>
     <!-- 左上：今どちらの画面か／右上：親か子かを選ぶ画面に戻るボタン -->
-    <h1><span>●</span> <b id="screenName">推しの日</b></h1>
+    <h1><span>●</span> <b id="screenName">推し活 x 見守りアプリ</b></h1>
     <span class="role-tag hidden" id="roleTag">親↔︎子選択画面</span>
   </header>
 
